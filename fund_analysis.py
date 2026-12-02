@@ -3,8 +3,9 @@ import warnings
 from datetime import timedelta
 
 import pandas as pd
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-plt.use("Agg")
 import finpy_tse as fp
 from persiantools.jdatetime import JalaliDate
 import arabic_reshaper
@@ -23,14 +24,16 @@ CHARTS_DIR = "charts"
 TARGET_FUND = "خاتم"
 
 FUNDS = [
-    "آکام", "نشان", "یاقوت", "افران", "خورشید", "بلوط", "آرامش", "کارآمد", "اصیل", "ماهور",
-    "فیروزا", "ارکیده", "همای", "کامیاب", "کارین", "آسود", "سپر", "خاتم", "طلوع", "آلا",
-    "درین", "اونیکس", "ثبات", "نخل", "آکورد", "آوند", "نیلی", "ارمغان", "سپنتارود", "لبخند",
-    "سیناد", "کارما", "رابین", "کمند", "بازده", "اعتبار", "آفاق", "ستاره", "تداوم", "کاج",
-    "دامون", "پاداش", "صایند", "یارا", "امین یکم", "گنجینه", "آتیه ملت", "رشد",
-    "ترنج ثابت", "هامرز", "بمان", "صنهال", "کیان", "پایا", "سام", "فاخر", "توسکا", "زمرد کوروش",
-    "گنجین", "اوصتا", "سخند", "مانی", "پاسارگاد", "دارا", "ساحل", "شمیم", "خزانه ملت", "فردا",
-    "آسان", "اعتماد", "پارند", "دیبا", "داریک", "کارا"
+    "آبی", "آتیه ملت", "آرامش", "آسا", "آسال", "آسان", "آسود", "آفاق", "آلا", "آوند",
+    "آکام", "آکورد", "ارمغان", "ارکیده", "اصیل", "اطمینان", "اعتبار", "اعتماد", "افران", "امین یکم",
+    "اندوخته", "اندوخته داریوش", "اوصتا", "اونیکس", "بازده", "بلد", "بلوط", "بمان", "تداوم", "ترنج ثابت",
+    "تصمیم", "توانا", "توسکا", "ثبات", "ثمر", "خاتم", "خاورمیانه", "خزانه ملت", "خورشید", "دارا",
+    "داریک", "دامون", "درین", "دوام", "دیبا", "دینا", "رابین", "رایبد", "رایکا", "رشد",
+    "روال", "زمرد کوروش", "ساحل", "سام", "ستاره", "سخند", "سپر", "سپنتارود", "سپیدما", "سیناد",
+    "شفق", "شمیم", "صایند", "صنهال", "طلوع", "فاخر", "فردا", "فیروزا", "لبخند", "مانی",
+    "ماهور", "ماکان", "نخل", "نشان", "نوید", "نیلی", "نیک گستر", "هامرز", "هدف", "همای",
+    "همگام", "پاداش", "پارند", "پاسارگاد", "پایا", "پایدار", "کاج", "کارآمد", "کارا", "کارما",
+    "کارین", "کامیاب", "کمند", "کیان", "گنجین", "گنجینه", "یارا", "یاقوت",
 ]
 
 
@@ -145,8 +148,14 @@ def compute_return(nav_prices: pd.DataFrame, start_date: str, end_date: str) -> 
 # =========================================================
 
 
-def setup_plot_style():
-    os.makedirs(CHARTS_DIR, exist_ok=True)
+def period_phrase(period_name: str, start_date: str, end_date: str, custom_range: bool) -> str:
+    if custom_range:
+        return f"از {format_persian_date(start_date)} تا {format_persian_date(end_date)}"
+    return f"{period_name} منتهی به {format_persian_date(end_date)}"
+
+
+def setup_plot_style(charts_dir: str = CHARTS_DIR):
+    os.makedirs(charts_dir, exist_ok=True)
     plt.style.use("dark_background")
     plt.rcParams["font.family"] = "Sahel"
 
@@ -154,17 +163,26 @@ def setup_plot_style():
 # نمودار 50 صندوق برتر
 # =========================================================
 
-def plot_top_funds(nav_prices: pd.DataFrame, top_n: int = 50):
-    setup_plot_style()
+def plot_top_funds(
+    nav_prices: pd.DataFrame,
+    top_n: int = 50,
+    periods: dict | None = None,
+    end_date: str = END_DATE,
+    charts_dir: str = CHARTS_DIR,
+    custom_range: bool = False,
+):
+    setup_plot_style(charts_dir)
+    periods = PERIODS if periods is None else periods
 
-    for period_name, start_date in PERIODS.items():
-        returns = compute_return(nav_prices, start_date, END_DATE)
+    for period_name, start_date in periods.items():
+        returns = compute_return(nav_prices, start_date, end_date)
         if returns.empty:
             continue
 
         top_funds = returns.head(top_n)
         labels = [reshape_fa(f"{i + 1}. {name}") for i, name in enumerate(top_funds.index)]
         colors = ["#9F276D" if name == TARGET_FUND else "#4A90E2" for name in top_funds.index]
+        phrase = period_phrase(period_name, start_date, end_date, custom_range)
 
         fig, ax = plt.subplots(figsize=(16, 10))
         fig.patch.set_facecolor("#040414")
@@ -194,9 +212,7 @@ def plot_top_funds(nav_prices: pd.DataFrame, top_n: int = 50):
         ax.set_yticklabels([reshape_fa(to_persian_digits(round(y * 100)) + "٪") for y in yticks])
 
         ax.set_title(
-            reshape_fa(
-                f"{top_n} صندوق برتر درآمد ثابت — بازدهی {period_name} منتهی به {format_persian_date(END_DATE)}"
-            ),
+            reshape_fa(f"{top_n} صندوق برتر درآمد ثابت — بازدهی {phrase}"),
             fontsize=18,
             pad=30
         )
@@ -204,7 +220,13 @@ def plot_top_funds(nav_prices: pd.DataFrame, top_n: int = 50):
 
         plt.xticks(rotation=75, ha="right", fontsize=9)
         plt.tight_layout()
-        plt.savefig(os.path.join(CHARTS_DIR, f"top_{period_name}.png"), dpi=300, bbox_inches="tight")
+
+        if custom_range:
+            filename = f"top_{start_date}_{end_date}.png"
+        else:
+            filename = f"top_{period_name}.png"
+
+        plt.savefig(os.path.join(charts_dir, filename), dpi=300, bbox_inches="tight")
         plt.close()
 
 
@@ -212,11 +234,19 @@ def plot_top_funds(nav_prices: pd.DataFrame, top_n: int = 50):
 # نمودار مقایسه خاتم
 # =========================================================
 
-def plot_target_fund_comparison(nav_prices: pd.DataFrame, target_fund: str = TARGET_FUND):
-    setup_plot_style()
+def plot_target_fund_comparison(
+    nav_prices: pd.DataFrame,
+    target_fund: str = TARGET_FUND,
+    periods: dict | None = None,
+    end_date: str = END_DATE,
+    charts_dir: str = CHARTS_DIR,
+    custom_range: bool = False,
+):
+    setup_plot_style(charts_dir)
+    periods = PERIODS if periods is None else periods
 
-    for period_name, start_date in PERIODS.items():
-        returns = compute_return(nav_prices, start_date, END_DATE)
+    for period_name, start_date in periods.items():
+        returns = compute_return(nav_prices, start_date, end_date)
         if returns.empty or target_fund not in returns.index:
             continue
 
@@ -226,6 +256,7 @@ def plot_target_fund_comparison(nav_prices: pd.DataFrame, target_fund: str = TAR
         count_higher = len(higher_returns)
         mean_higher = higher_returns.mean() if not higher_returns.empty else 0
         gap_vs_higher_mean = mean_higher - target_return
+        phrase = period_phrase(period_name, start_date, end_date, custom_range)
 
         values = [mean_all, target_return, mean_higher]
         labels = [
@@ -262,9 +293,7 @@ def plot_target_fund_comparison(nav_prices: pd.DataFrame, target_fund: str = TAR
         ax.set_yticklabels([reshape_fa(to_persian_digits(round(y * 100)) + "٪") for y in yticks])
 
         ax.set_title(
-            reshape_fa(
-                f"مقایسه عملکرد {target_fund} — بازدهی {period_name} منتهی به {format_persian_date(END_DATE)}"
-            ),
+            reshape_fa(f"مقایسه عملکرد {target_fund} — بازدهی {phrase}"),
             fontsize=16,
             pad=25
         )
@@ -289,7 +318,13 @@ def plot_target_fund_comparison(nav_prices: pd.DataFrame, target_fund: str = TAR
 
         plt.xticks(fontsize=11)
         plt.tight_layout()
-        plt.savefig(os.path.join(CHARTS_DIR, f"{target_fund}_{period_name}.png"), dpi=300, bbox_inches="tight")
+
+        if custom_range:
+            filename = f"{target_fund}_{start_date}_{end_date}.png"
+        else:
+            filename = f"{target_fund}_{period_name}.png"
+
+        plt.savefig(os.path.join(charts_dir, filename), dpi=300, bbox_inches="tight")
         plt.close()
 
 
